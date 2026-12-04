@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App;
+
+use RuntimeException;
+
+/**
+ * Pomocné funkce pro escapování, session, CSRF ochranu a načtení konfigurace.
+ */
+final class Helpers
+{
+    public static function e(mixed $value): string
+    {
+        return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    public static function isHttps(): bool
+    {
+        if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+            return true;
+        }
+
+        return isset($_SERVER['HTTP_X_FORWARDED_PROTO'])
+            && strtolower((string) $_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https';
+    }
+
+    public static function startSession(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            return;
+        }
+
+        session_set_cookie_params([
+            'lifetime' => 0,
+            'path' => '/',
+            'secure' => self::isHttps(),
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+
+        session_start();
+    }
+
+    public static function csrfToken(): string
+    {
+        self::startSession();
+
+        if (empty($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+        }
+
+        return $_SESSION['csrf_token'];
+    }
+
+    public static function verifyCsrfToken(?string $token): bool
+    {
+        self::startSession();
+
+        if (!is_string($token) || empty($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {
+            return false;
+        }
+
+        return hash_equals($_SESSION['csrf_token'], $token);
+    }
+
+    public static function loadConfig(string $rootDir): array
+    {
+        $configPath = $rootDir . '/config/config.php';
+        if (!is_file($configPath)) {
+            throw new RuntimeException('CONFIG_MISSING');
+        }
+
+        $config = require $configPath;
+        if (!is_array($config)) {
+            throw new RuntimeException('Konfigurační soubor musí vracet pole.');
+        }
+
+        return $config;
+    }
+
+    public static function clientIpHash(string $salt): ?string
+    {
+        $ip = $_SERVER['REMOTE_ADDR'] ?? null;
+        if (!is_string($ip) || $ip === '') {
+            return null;
+        }
+
+        return hash('sha256', $ip . '|' . $salt);
+    }
+
+    public static function userAgent(): ?string
+    {
+        $ua = $_SERVER['HTTP_USER_AGENT'] ?? null;
+        if (!is_string($ua) || $ua === '') {
+            return null;
+        }
+
+        return mb_substr($ua, 0, 255);
+    }
+}

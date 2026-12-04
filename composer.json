@@ -1,0 +1,11 @@
+{
+    "name": "asw/dotaznicek",
+    "description": "Webový dotazník v PHP 8.4 s ukládáním odpovědí do MySQL/MariaDB pro nasazení na CloudPanel.",
+    "type": "project",
+    "require": {
+        "php": "^8.4",
+        "ext-mbstring": "*",
+        "ext-pdo": "*",
+        "ext-pdo_mysql": "*"
+    }
+}

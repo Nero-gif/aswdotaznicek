@@ -1,0 +1,12 @@
+# Lokální produkční konfigurace s hesly
+config/config.php
+
+# Prostředí a závislosti
+.env
+vendor/
+
+# IDE a OS soubory
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
