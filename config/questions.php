@@ -15,6 +15,7 @@ declare(strict_types=1);
  * - textarea     : dlouhá otevřená odpověď (`max_length`, `placeholder`)
  *
  * Volitelné vlastnosti:
+ * - key          : unikátní identifikátor bez mezer a teček (pouze a-z, 0-9, _)
  * - section      : nadpis části zobrazený před danou otázkou
  * - skip_when    : ['question' => '...', 'equals' => '...'] (otázka je přeskočena a není povinná)
  * - optional_when: ['question' => '...', 'in' => [...]] (otázka není povinná při zvolené hodnotě)
@@ -309,13 +310,13 @@ return [
         'placeholder' => 'Krátce napište svůj odhad nebo názor...',
     ],
     [
-        'key' => 'survey deepfake',
+        'key' => 'survey_deepfake',
         'type' => 'radio',
         'label' => 'Byl tento dotazník vytvořen pomocí umělé inteligence a jedná se tedy o deepfake?',
         'required' => true,
         'options' => [
             'true' => 'Ano',
-            'false' => 'ne',
+            'false' => 'Ne',
         ],
     ],
 ];
