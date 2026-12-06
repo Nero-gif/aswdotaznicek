@@ -1,4 +1,72 @@
 document.addEventListener('DOMContentLoaded', () => {
+    // 0. Přepínání světlého a tmavého motivu
+    const getPreferredTheme = () => {
+        try {
+            const saved = localStorage.getItem('theme');
+            if (saved === 'light' || saved === 'dark') {
+                return saved;
+            }
+        } catch (e) {
+            // localStorage nedostupný -> pokračujeme na detekci prohlížeče / tmavý fallback
+        }
+        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+            return 'light';
+        }
+        return 'dark';
+    };
+
+    const applyTheme = (theme, persist = false) => {
+        document.documentElement.setAttribute('data-theme', theme);
+        if (persist) {
+            try {
+                localStorage.setItem('theme', theme);
+            } catch (e) {
+                // ignorovat pokud je úložiště blokované
+            }
+        }
+        document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
+            btn.textContent = theme === 'dark' ? '☀ Světlý motiv' : '☾ Tmavý motiv';
+            btn.setAttribute('title', 'Změnit motiv');
+        });
+    };
+
+    applyTheme(document.documentElement.getAttribute('data-theme') || getPreferredTheme(), false);
+
+    document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const current = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+            const next = current === 'dark' ? 'light' : 'dark';
+            applyTheme(next, true);
+        });
+    });
+
+    if (window.matchMedia) {
+        const mediaQuery = window.matchMedia('(prefers-color-scheme: light)');
+        const onSystemChange = (e) => {
+            try {
+                if (localStorage.getItem('theme')) {
+                    return;
+                }
+            } catch (err) {
+                // ignorovat
+            }
+            applyTheme(e.matches ? 'light' : 'dark', false);
+        };
+        if (typeof mediaQuery.addEventListener === 'function') {
+            mediaQuery.addEventListener('change', onSystemChange);
+        }
+    }
+
+    // Potvrzení smazání odpovědi v administraci
+    document.querySelectorAll('form[data-confirm]').forEach((form) => {
+        form.addEventListener('submit', (e) => {
+            const msg = form.getAttribute('data-confirm') || 'Opravdu chcete pokračovat?';
+            if (!window.confirm(msg)) {
+                e.preventDefault();
+            }
+        });
+    });
+
     // 1. Počítadlo znaků u textových polí
     const inputsWithCounter = document.querySelectorAll('[data-char-counter]');
     inputsWithCounter.forEach((field) => {

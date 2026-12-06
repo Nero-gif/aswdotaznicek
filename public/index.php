@@ -65,6 +65,7 @@ $csrfToken = Helpers::csrfToken();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= Helpers::e($appTitle) ?></title>
+    <?= Helpers::themeInitScript() ?>
     <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
@@ -72,7 +73,12 @@ $csrfToken = Helpers::csrfToken();
     <header class="card header-card">
         <div class="header-top">
             <span class="badge">Anonymní dotazník</span>
-            <a href="results.php" class="muted-link">Přehled výsledků</a>
+            <div class="header-links">
+                <button type="button" class="theme-toggle" data-theme-toggle aria-label="Změnit motiv">
+                    Změnit motiv
+                </button>
+                <a href="results.php" class="muted-link">Přehled výsledků</a>
+            </div>
         </div>
         <h1><?= Helpers::e($appTitle) ?></h1>
         <?php if ($appSubtitle !== ''): ?>

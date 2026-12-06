@@ -70,6 +70,17 @@ final readonly class SurveyRepository
     }
 
     /**
+     * Smaže konkrétní vyplnění dotazníku (odpovědi se smažou automaticky přes ON DELETE CASCADE).
+     */
+    public function deleteResponse(int $responseId): bool
+    {
+        $stmt = $this->pdo->prepare('DELETE FROM responses WHERE id = :id');
+        $stmt->execute(['id' => $responseId]);
+
+        return $stmt->rowCount() > 0;
+    }
+
+    /**
      * Vrátí souhrnné statistiky pro stránku results.php.
      *
      * @param array<int, array<string, mixed>> $questions

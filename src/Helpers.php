@@ -99,4 +99,31 @@ final class Helpers
 
         return mb_substr($ua, 0, 255);
     }
+
+    /**
+     * Inline skript do <head> pro okamžité nastavení motivu bez probliknutí.
+     */
+    public static function themeInitScript(): string
+    {
+        return <<<'HTML'
+<script>
+(function () {
+    try {
+        var saved = localStorage.getItem('theme');
+        if (saved === 'light' || saved === 'dark') {
+            document.documentElement.setAttribute('data-theme', saved);
+            return;
+        }
+        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+            document.documentElement.setAttribute('data-theme', 'light');
+        } else {
+            document.documentElement.setAttribute('data-theme', 'dark');
+        }
+    } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+    }
+})();
+</script>
+HTML;
+    }
 }

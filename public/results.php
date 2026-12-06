@@ -36,6 +36,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $setupError === null) {
             exit;
         }
         $authError = 'Nesprávné heslo.';
+    } elseif ($action === 'delete_response' && $isAuthenticated && $passwordHash !== '' && $config !== null) {
+        $responseId = filter_var($_POST['response_id'] ?? null, FILTER_VALIDATE_INT);
+        if ($responseId === false || $responseId <= 0) {
+            $dbError = 'Neplatné ID odpovědi ke smazání.';
+        } else {
+            try {
+                $pdo = Database::connect($config['db']);
+                $repo = new SurveyRepository($pdo);
+                $deleted = $repo->deleteResponse((int) $responseId);
+                header('Location: results.php?deleted=' . ($deleted ? '1' : '0'), true, 303);
+                exit;
+            } catch (Throwable $e) {
+                $dbError = !empty($config['app']['debug'])
+                    ? 'Chyba databáze: ' . $e->getMessage()
+                    : 'Odpověď se nepodařilo smazat.';
+            }
+        }
     }
 }
 
@@ -102,6 +119,7 @@ $csrfToken = Helpers::csrfToken();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Výsledky dotazníku</title>
+    <?= Helpers::themeInitScript() ?>
     <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
@@ -110,6 +128,9 @@ $csrfToken = Helpers::csrfToken();
         <div class="header-top">
             <span class="badge">Administrace</span>
             <div class="header-links">
+                <button type="button" class="theme-toggle" data-theme-toggle aria-label="Změnit motiv">
+                    Změnit motiv
+                </button>
                 <a href="index.php" class="muted-link">&larr; Zpět na dotazník</a>
                 <?php if ($isAuthenticated && $passwordHash !== ''): ?>
                     <form method="post" action="results.php" class="inline-form">
@@ -151,6 +172,14 @@ $csrfToken = Helpers::csrfToken();
             <p><?= Helpers::e($dbError) ?></p>
         </section>
     <?php elseif ($summary !== null): ?>
+        <?php if (isset($_GET['deleted'])): ?>
+            <?php if ($_GET['deleted'] === '1'): ?>
+                <div class="alert alert-success" role="status">Odpověď byla úspěšně smazána.</div>
+            <?php else: ?>
+                <div class="alert alert-error" role="alert">Odpověď se nepodařilo najít nebo už byla smazána.</div>
+            <?php endif; ?>
+        <?php endif; ?>
+
         <section class="card stats-overview">
             <div class="stat-box">
                 <span class="stat-label">Celkem odpovědí</span>
@@ -274,12 +303,13 @@ $csrfToken = Helpers::csrfToken();
         <?php endforeach; ?>
 
         <?php if ($allResponses !== []): ?>
-            <section class="card">
-                <h2 class="result-question-title">Poslední záznamy (tabulka)</h2>
+            <section class="card" id="responses-table">
+                <h2 class="result-question-title">Jednotlivé odpovědi (tabulka)</h2>
                 <div class="table-wrap">
                     <table class="results-table">
                         <thead>
                         <tr>
+                            <th>Akce</th>
                             <th>ID</th>
                             <th>Datum</th>
                             <?php foreach ($exportColumns as $col): ?>
@@ -288,8 +318,21 @@ $csrfToken = Helpers::csrfToken();
                         </tr>
                         </thead>
                         <tbody>
-                        <?php foreach (array_slice($allResponses, 0, 25) as $resp): ?>
+                        <?php foreach ($allResponses as $resp): ?>
                             <tr>
+                                <td class="table-action-cell">
+                                    <form
+                                        method="post"
+                                        action="results.php"
+                                        class="inline-form"
+                                        data-confirm="Opravdu chcete smazat odpověď #<?= (int) $resp['id'] ?>?"
+                                    >
+                                        <input type="hidden" name="csrf_token" value="<?= Helpers::e($csrfToken) ?>">
+                                        <input type="hidden" name="action" value="delete_response">
+                                        <input type="hidden" name="response_id" value="<?= (int) $resp['id'] ?>">
+                                        <button type="submit" class="btn-delete">Smazat</button>
+                                    </form>
+                                </td>
                                 <td>#<?= (int) $resp['id'] ?></td>
                                 <td><?= Helpers::e($resp['created_at']) ?></td>
                                 <?php foreach ($exportColumns as $col): ?>
@@ -304,5 +347,6 @@ $csrfToken = Helpers::csrfToken();
         <?php endif; ?>
     <?php endif; ?>
 </main>
+<script src="assets/app.js" defer></script>
 </body>
 </html>
