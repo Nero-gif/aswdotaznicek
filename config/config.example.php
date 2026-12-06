@@ -10,8 +10,8 @@ declare(strict_types=1);
  */
 return [
     'app' => [
-        'title' => 'Krátký testovací dotazník',
-        'subtitle' => 'Vyplnění zabere přibližně 2 minuty. Děkujeme za váš čas.',
+        'title' => 'Deepfakes a AI obsah na internetu',
+        'subtitle' => 'Krátký anonymní dotazník pro náš školní projekt (cca 4 minuty).',
         'timezone' => 'Europe/Prague',
         // Nastavte na false v produkci, true pouze při ladění chyb
         'debug' => false,

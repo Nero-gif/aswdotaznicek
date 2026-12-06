@@ -110,6 +110,7 @@ final readonly class SurveyRepository
                 'radio', 'select' => $this->summarizeSingleChoice($question, $qRows),
                 'checkbox' => $this->summarizeMultiChoice($question, $qRows),
                 'scale' => $this->summarizeScale($question, $qRows),
+                'matrix_scale' => $this->summarizeMatrixScale($question, $grouped),
                 'text', 'textarea' => $this->summarizeText($qRows),
                 default => ['count' => count($qRows)],
             };
@@ -123,6 +124,38 @@ final readonly class SurveyRepository
     }
 
     /**
+     * Vrátí seznam sloupců pro export (rozbaluje maticovou otázku na jednotlivé podpoložky).
+     *
+     * @param array<int, array<string, mixed>> $questions
+     * @return array<int, array{key: string, label: string}>
+     */
+    public function getExportColumns(array $questions): array
+    {
+        $columns = [];
+        foreach ($questions as $question) {
+            $key = (string) $question['key'];
+            $label = (string) $question['label'];
+
+            if (($question['type'] ?? '') === 'matrix_scale') {
+                foreach (($question['rows'] ?? []) as $rowKey => $rowLabel) {
+                    $columns[] = [
+                        'key' => $key . '__' . $rowKey,
+                        'label' => $label . ' – ' . (string) $rowLabel,
+                    ];
+                }
+                continue;
+            }
+
+            $columns[] = [
+                'key' => $key,
+                'label' => $label,
+            ];
+        }
+
+        return $columns;
+    }
+
+    /**
      * Vrátí všechna vyplnění včetně namapovaných odpovědí (pro CSV export a tabulku).
      *
      * @param array<int, array<string, mixed>> $questions
@@ -132,7 +165,14 @@ final readonly class SurveyRepository
     {
         $questionMap = [];
         foreach ($questions as $question) {
-            $questionMap[(string) $question['key']] = $question;
+            $key = (string) $question['key'];
+            if (($question['type'] ?? '') === 'matrix_scale') {
+                foreach (($question['rows'] ?? []) as $rowKey => $rowLabel) {
+                    $questionMap[$key . '__' . $rowKey] = $question;
+                }
+                continue;
+            }
+            $questionMap[$key] = $question;
         }
 
         $responses = $this->pdo->query(
@@ -173,24 +213,44 @@ final readonly class SurveyRepository
 
         $type = (string) $question['type'];
         $options = $question['options'] ?? [];
+        $otherOption = $question['other_option'] ?? null;
+        $otherKey = is_array($otherOption) ? (string) ($otherOption['key'] ?? 'other') : null;
 
         if ($type === 'checkbox' && is_string($row['answer_json'])) {
             $decoded = json_decode($row['answer_json'], true);
-            if (is_array($decoded)) {
-                $labels = array_map(
-                    static fn (string $val): string => (string) ($options[$val] ?? $val),
-                    $decoded
-                );
-                return implode('; ', $labels);
-            }
+            $selected = is_array($decoded) && isset($decoded['selected']) && is_array($decoded['selected'])
+                ? $decoded['selected']
+                : (is_array($decoded) ? $decoded : []);
+            $otherText = is_array($decoded) && isset($decoded['other_text']) && is_string($decoded['other_text'])
+                ? $decoded['other_text']
+                : '';
+
+            $labels = array_map(
+                static function (string $val) use ($options, $otherKey, $otherText): string {
+                    if ($otherKey !== null && $val === $otherKey) {
+                        return $otherText !== '' ? 'Jiné: ' . $otherText : 'Jiné';
+                    }
+                    return (string) ($options[$val] ?? $val);
+                },
+                $selected
+            );
+
+            return implode('; ', $labels);
         }
 
         if (($type === 'radio' || $type === 'select') && is_string($row['answer_text'])) {
             $val = $row['answer_text'];
+            if ($otherKey !== null && $val === $otherKey) {
+                $decoded = is_string($row['answer_json']) ? json_decode($row['answer_json'], true) : null;
+                $otherText = is_array($decoded) && is_string($decoded['other_text'] ?? null)
+                    ? $decoded['other_text']
+                    : '';
+                return $otherText !== '' ? 'Jiné: ' . $otherText : 'Jiné';
+            }
             return (string) ($options[$val] ?? $val);
         }
 
-        if ($type === 'scale' && $row['answer_number'] !== null) {
+        if (($type === 'scale' || $type === 'matrix_scale') && $row['answer_number'] !== null) {
             return (string) $row['answer_number'];
         }
 
@@ -204,16 +264,30 @@ final readonly class SurveyRepository
             $counts[(string) $optKey] = ['label' => (string) $optLabel, 'count' => 0];
         }
 
+        $otherOption = $question['other_option'] ?? null;
+        $otherKey = is_array($otherOption) ? (string) ($otherOption['key'] ?? 'other') : null;
+        if ($otherKey !== null) {
+            $counts[$otherKey] = ['label' => (string) ($otherOption['label'] ?? 'Jiné'), 'count' => 0];
+        }
+
+        $otherTexts = [];
         foreach ($rows as $row) {
             $val = (string) ($row['answer_text'] ?? '');
             if (isset($counts[$val])) {
                 $counts[$val]['count']++;
+            }
+            if ($otherKey !== null && $val === $otherKey && is_string($row['answer_json'])) {
+                $decoded = json_decode($row['answer_json'], true);
+                if (is_array($decoded) && !empty($decoded['other_text'])) {
+                    $otherTexts[] = (string) $decoded['other_text'];
+                }
             }
         }
 
         return [
             'count' => count($rows),
             'options' => $counts,
+            'other_texts' => array_slice($otherTexts, 0, 20),
         ];
     }
 
@@ -224,6 +298,13 @@ final readonly class SurveyRepository
             $counts[(string) $optKey] = ['label' => (string) $optLabel, 'count' => 0];
         }
 
+        $otherOption = $question['other_option'] ?? null;
+        $otherKey = is_array($otherOption) ? (string) ($otherOption['key'] ?? 'other') : null;
+        if ($otherKey !== null) {
+            $counts[$otherKey] = ['label' => (string) ($otherOption['label'] ?? 'Jiné'), 'count' => 0];
+        }
+
+        $otherTexts = [];
         foreach ($rows as $row) {
             if (!is_string($row['answer_json'])) {
                 continue;
@@ -232,16 +313,26 @@ final readonly class SurveyRepository
             if (!is_array($decoded)) {
                 continue;
             }
-            foreach ($decoded as $val) {
+
+            $selected = isset($decoded['selected']) && is_array($decoded['selected'])
+                ? $decoded['selected']
+                : $decoded;
+
+            foreach ($selected as $val) {
                 if (is_string($val) && isset($counts[$val])) {
                     $counts[$val]['count']++;
                 }
+            }
+
+            if (!empty($decoded['other_text']) && is_string($decoded['other_text'])) {
+                $otherTexts[] = $decoded['other_text'];
             }
         }
 
         return [
             'count' => count($rows),
             'options' => $counts,
+            'other_texts' => array_slice($otherTexts, 0, 20),
         ];
     }
 
@@ -273,6 +364,30 @@ final readonly class SurveyRepository
             'count' => $count,
             'average' => $count > 0 ? round($sum / $count, 2) : null,
             'distribution' => $distribution,
+        ];
+    }
+
+    private function summarizeMatrixScale(array $question, array $grouped): array
+    {
+        $key = (string) $question['key'];
+        $rowsStats = [];
+        $maxCount = 0;
+
+        foreach (($question['rows'] ?? []) as $rowKey => $rowLabel) {
+            $subRows = $grouped[$key . '__' . $rowKey] ?? [];
+            $scaleStat = $this->summarizeScale($question, $subRows);
+            $maxCount = max($maxCount, $scaleStat['count']);
+            $rowsStats[$rowKey] = [
+                'label' => (string) $rowLabel,
+                'count' => $scaleStat['count'],
+                'average' => $scaleStat['average'],
+                'distribution' => $scaleStat['distribution'],
+            ];
+        }
+
+        return [
+            'count' => $maxCount,
+            'rows' => $rowsStats,
         ];
     }
 

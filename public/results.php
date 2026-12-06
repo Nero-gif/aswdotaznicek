@@ -41,11 +41,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $setupError === null) {
 
 $summary = null;
 $allResponses = [];
+$exportColumns = [];
 
 if ($setupError === null && $config !== null && $passwordHash !== '' && $isAuthenticated) {
     try {
         $pdo = Database::connect($config['db']);
         $repo = new SurveyRepository($pdo);
+        $exportColumns = $repo->getExportColumns($questions);
 
         if (isset($_GET['export']) && $_GET['export'] === 'csv') {
             $rows = $repo->getAllResponsesForExport($questions);
@@ -59,8 +61,8 @@ if ($setupError === null && $config !== null && $passwordHash !== '' && $isAuthe
                 fwrite($out, "\xEF\xBB\xBF");
 
                 $headers = ['ID', 'Datum odeslání'];
-                foreach ($questions as $question) {
-                    $headers[] = (string) $question['label'];
+                foreach ($exportColumns as $col) {
+                    $headers[] = $col['label'];
                 }
                 fputcsv($out, $headers, ';');
 
@@ -73,9 +75,8 @@ if ($setupError === null && $config !== null && $passwordHash !== '' && $isAuthe
 
                 foreach ($rows as $row) {
                     $line = [(string) $row['id'], $row['created_at']];
-                    foreach ($questions as $question) {
-                        $key = (string) $question['key'];
-                        $line[] = $sanitizeCsvCell((string) ($row['answers'][$key] ?? ''));
+                    foreach ($exportColumns as $col) {
+                        $line[] = $sanitizeCsvCell((string) ($row['answers'][$col['key']] ?? ''));
                     }
                     fputcsv($out, $line, ';');
                 }
@@ -192,6 +193,16 @@ $csrfToken = Helpers::csrfToken();
                             </div>
                         <?php endforeach; ?>
                     </div>
+                    <?php if (!empty($qStat['other_texts'])): ?>
+                        <div class="other-summary">
+                            <strong>Uvedené odpovědi „Jiné“:</strong>
+                            <ul>
+                                <?php foreach ($qStat['other_texts'] as $otherTxt): ?>
+                                    <li><?= Helpers::e((string) $otherTxt) ?></li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </div>
+                    <?php endif; ?>
 
                 <?php elseif ($type === 'scale'): ?>
                     <p class="average-badge">
@@ -201,14 +212,44 @@ $csrfToken = Helpers::csrfToken();
                     <?php $totalScale = max(1, (int) ($qStat['count'] ?? 0)); ?>
                     <div class="bars">
                         <?php foreach (($qStat['distribution'] ?? []) as $num => $count): ?>
-                            <?php $pct = (int) round(($count / $totalScale) * 100); ?>
+                            <?php
+                            $pct = (int) round(($count / $totalScale) * 100);
+                            $scaleLabel = (string) ($question['scale_labels'][$num] ?? '');
+                            ?>
                             <div class="bar-row">
                                 <div class="bar-meta">
-                                    <span>Hodnota <?= (int) $num ?></span>
+                                    <span><?= (int) $num ?><?= $scaleLabel !== '' ? ' – ' . Helpers::e($scaleLabel) : '' ?></span>
                                     <span><?= (int) $count ?> (<?= $pct ?> %)</span>
                                 </div>
                                 <div class="bar-track">
                                     <div class="bar-fill" style="width: <?= $pct ?>%"></div>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+
+                <?php elseif ($type === 'matrix_scale'): ?>
+                    <div class="matrix-summary-list">
+                        <?php foreach (($qStat['rows'] ?? []) as $rowStat): ?>
+                            <?php $totalRow = max(1, (int) ($rowStat['count'] ?? 0)); ?>
+                            <div class="matrix-summary-item">
+                                <div class="matrix-summary-head">
+                                    <strong><?= Helpers::e((string) $rowStat['label']) ?></strong>
+                                    <span>Průměr: <strong><?= $rowStat['average'] !== null ? Helpers::e((string) $rowStat['average']) : '–' ?></strong></span>
+                                </div>
+                                <div class="bars">
+                                    <?php foreach (($rowStat['distribution'] ?? []) as $num => $count): ?>
+                                        <?php $pct = (int) round(($count / $totalRow) * 100); ?>
+                                        <div class="bar-row">
+                                            <div class="bar-meta">
+                                                <span>Hodnota <?= (int) $num ?></span>
+                                                <span><?= (int) $count ?> (<?= $pct ?> %)</span>
+                                            </div>
+                                            <div class="bar-track">
+                                                <div class="bar-fill" style="width: <?= $pct ?>%"></div>
+                                            </div>
+                                        </div>
+                                    <?php endforeach; ?>
                                 </div>
                             </div>
                         <?php endforeach; ?>
@@ -241,8 +282,8 @@ $csrfToken = Helpers::csrfToken();
                         <tr>
                             <th>ID</th>
                             <th>Datum</th>
-                            <?php foreach ($questions as $question): ?>
-                                <th><?= Helpers::e((string) $question['key']) ?></th>
+                            <?php foreach ($exportColumns as $col): ?>
+                                <th><?= Helpers::e($col['key']) ?></th>
                             <?php endforeach; ?>
                         </tr>
                         </thead>
@@ -251,9 +292,8 @@ $csrfToken = Helpers::csrfToken();
                             <tr>
                                 <td>#<?= (int) $resp['id'] ?></td>
                                 <td><?= Helpers::e($resp['created_at']) ?></td>
-                                <?php foreach ($questions as $question): ?>
-                                    <?php $qKey = (string) $question['key']; ?>
-                                    <td><?= Helpers::e((string) ($resp['answers'][$qKey] ?? '–')) ?></td>
+                                <?php foreach ($exportColumns as $col): ?>
+                                    <td><?= Helpers::e((string) ($resp['answers'][$col['key']] ?? '–')) ?></td>
                                 <?php endforeach; ?>
                             </tr>
                         <?php endforeach; ?>
