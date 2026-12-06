@@ -308,4 +308,14 @@ return [
         'max_length' => 1000,
         'placeholder' => 'Krátce napište svůj odhad nebo názor...',
     ],
+    [
+        'key' => 'survey deepfake',
+        'type' => 'radio',
+        'label' => 'Byl tento dotazník vytvořen pomocí umělé inteligence a jedná se tedy o deepfake?',
+        'required' => true,
+        'options' => [
+            'true' => 'Ano',
+            'false' => 'ne',
+        ],
+    ],
 ];

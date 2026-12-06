@@ -120,7 +120,7 @@ $csrfToken = Helpers::csrfToken();
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Výsledky dotazníku</title>
     <?= Helpers::themeInitScript() ?>
-    <link rel="stylesheet" href="assets/style.css">
+    <link rel="stylesheet" href="<?= Helpers::e(Helpers::asset('assets/style.css')) ?>">
 </head>
 <body>
 <main class="container container-wide">
@@ -347,6 +347,6 @@ $csrfToken = Helpers::csrfToken();
         <?php endif; ?>
     <?php endif; ?>
 </main>
-<script src="assets/app.js" defer></script>
+<script src="<?= Helpers::e(Helpers::asset('assets/app.js')) ?>" defer></script>
 </body>
 </html>

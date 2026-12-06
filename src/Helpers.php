@@ -101,6 +101,18 @@ final class Helpers
     }
 
     /**
+     * Přidá cache-busting parametr ?v=<filemtime> k statickým souborům v public/.
+     */
+    public static function asset(string $relativePath): string
+    {
+        $cleanPath = ltrim($relativePath, '/');
+        $fullPath = dirname(__DIR__) . '/public/' . $cleanPath;
+        $version = is_file($fullPath) ? (string) filemtime($fullPath) : '1';
+
+        return $cleanPath . '?v=' . $version;
+    }
+
+    /**
      * Inline skript do <head> pro okamžité nastavení motivu bez probliknutí.
      */
     public static function themeInitScript(): string
